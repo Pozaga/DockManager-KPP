@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/auth/auth_bloc.dart';
+import '../../blocs/auth/auth_event.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/custom_button.dart';
 import '../../core/widgets/custom_text_field.dart';
+import '../../data/mock_data.dart';
+import '../../services/preferences_service.dart';
 
-/// Діалог відновлення пароля через електронну пошту (FR3, Рис. 3 макетів).
 class ForgotPasswordDialog extends StatefulWidget {
   const ForgotPasswordDialog({super.key});
 
@@ -12,9 +16,18 @@ class ForgotPasswordDialog extends StatefulWidget {
 }
 
 class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
-  final TextEditingController _emailController =
-      TextEditingController(text: 'olena@example.com');
-  bool _isSent = false;
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _emailController;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final savedEmail = context.read<PreferencesService>().getRememberedEmail();
+    _emailController = TextEditingController(
+      text: savedEmail ?? MockData.currentUser.email,
+    );
+  }
 
   @override
   void dispose() {
@@ -22,16 +35,24 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
     super.dispose();
   }
 
-  void _handleSend() {
+  Future<void> _handleSend() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
     setState(() {
-      _isSent = true;
+      _isLoading = true;
     });
 
-    // Імітація надсилання листа без бекенду (згідно з умовою лабораторної)
+    context.read<AuthBloc>().add(
+          PasswordResetSubmitted(email: _emailController.text.trim()),
+        );
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Якщо акаунт існує, лист для скидання пароля надіслано.'),
+        content: Text('Лист із посиланням для відновлення пароля надіслано на вашу пошту!'),
         backgroundColor: AppColors.statusActive,
+        behavior: SnackBarBehavior.floating,
       ),
     );
 
@@ -40,64 +61,67 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    return AlertDialog(
       backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-      child: Container(
-        width: 480,
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Відновлення пароля',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Вкажіть електронну пошту, і ми надішлемо посилання для відновлення пароля.',
-              style: TextStyle(
-                fontSize: 14,
-                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 20),
-            CustomTextField(
-              label: 'Електронна пошта',
-              controller: _emailController,
-              hintText: 'user@example.com',
-              prefixIcon: Icons.email_outlined,
-              keyboardType: TextInputType.emailAddress,
-            ),
-            const SizedBox(height: 28),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                CustomButton(
-                  text: 'Скасувати',
-                  variant: ButtonVariant.secondary,
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-                const SizedBox(width: 12),
-                CustomButton(
-                  text: 'Надіслати посилання',
-                  variant: ButtonVariant.primary,
-                  onPressed: _handleSend,
-                ),
-              ],
-            ),
-          ],
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        'Відновлення пароля',
+        style: TextStyle(
+          color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+          fontWeight: FontWeight.bold,
         ),
       ),
+      content: SizedBox(
+        width: 400,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Вкажіть вашу електронну пошту, і ми надішлемо вам інструкцію для відновлення доступу (FR3).',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                ),
+              ),
+              const SizedBox(height: 16),
+              CustomTextField(
+                label: 'Електронна пошта',
+                controller: _emailController,
+                hintText: 'user@example.com',
+                prefixIcon: Icons.email_outlined,
+                keyboardType: TextInputType.emailAddress,
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Введіть пошту';
+                  }
+                  final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+                  if (!emailRegex.hasMatch(value.trim())) {
+                    return 'Некоректний формат пошти';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
+          child: const Text('Скасувати'),
+        ),
+        CustomButton(
+          text: 'Надіслати',
+          variant: ButtonVariant.primary,
+          isLoading: _isLoading,
+          onPressed: _handleSend,
+        ),
+      ],
     );
   }
 }

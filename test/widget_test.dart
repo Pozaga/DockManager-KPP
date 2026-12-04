@@ -1,30 +1,37 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:dockeeper/main.dart';
+import 'package:dockeeper/models/document_model.dart';
+import 'package:dockeeper/core/widgets/status_badge.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('DocKeeper status badge and model calculation test', (WidgetTester tester) async {
+    // Перевірка обчислення статусу документа
+    final docExpiring = DocumentModel(
+      documentId: 'doc_1',
+      ownerId: 'usr_1',
+      categoryId: 'cat_1',
+      categoryName: 'Особисті',
+      title: 'Паспорт',
+      issueDate: DateTime.now().subtract(const Duration(days: 300)),
+      expiryDate: DateTime.now().add(const Duration(days: 10)),
+      reminderDays: 30,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(docExpiring.status, DocumentStatus.expiring);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.pumpWidget(
+      const MaterialApp(
+        themeMode: ThemeMode.light,
+        home: Scaffold(
+          body: Center(
+            child: StatusBadge(status: DocumentStatus.expiring),
+          ),
+        ),
+      ),
+    );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Спливає скоро'), findsOneWidget);
   });
 }

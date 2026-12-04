@@ -1,0 +1,112 @@
+name: DocKeeper CI/CD (Web & Firebase Hosting)
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Конфігурація збірки (prod або dev)'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - prod
+          - dev
+
+jobs:
+  analyze_and_test:
+    name: Analyze & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run unit and widget tests
+        run: flutter test
+
+  build_and_deploy:
+    name: Build Web & Deploy to Firebase Hosting
+    needs: analyze_and_test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Resolve target environment
+        id: env_config
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.environment }}" = "dev" ]; then
+            echo "target=dev" >> "$GITHUB_OUTPUT"
+            echo "entrypoint=lib/main_dev.dart" >> "$GITHUB_OUTPUT"
+            echo "env_file=.env.dev" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref_name }}" = "develop" ]; then
+            echo "target=dev" >> "$GITHUB_OUTPUT"
+            echo "entrypoint=lib/main_dev.dart" >> "$GITHUB_OUTPUT"
+            echo "env_file=.env.dev" >> "$GITHUB_OUTPUT"
+          else
+            echo "target=prod" >> "$GITHUB_OUTPUT"
+            echo "entrypoint=lib/main_prod.dart" >> "$GITHUB_OUTPUT"
+            echo "env_file=.env.prod" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Flutter Web (${{ steps.env_config.outputs.target }})
+        run: |
+          flutter build web --release \
+            -t ${{ steps.env_config.outputs.entrypoint }} \
+            --dart-define-from-file=${{ steps.env_config.outputs.env_file }}
+
+      - name: Upload Web Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dockeeper-web-${{ steps.env_config.outputs.target }}
+          path: build/web
+          retention-days: 14
+
+      - name: Deploy Production to Firebase Hosting
+        if: github.event_name != 'pull_request' && steps.env_config.outputs.target == 'prod'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_DOCKEEPER_APP }}'
+          channelId: live
+          projectId: dockeeper-app
+
+      - name: Deploy Dev Preview to Firebase Hosting
+        if: github.event_name != 'pull_request' && steps.env_config.outputs.target == 'dev'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_DOCKEEPER_APP }}'
+          channelId: dev
+          projectId: dockeeper-app

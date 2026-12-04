@@ -10,8 +10,8 @@ class MockData {
   /// Поточний авторизований користувач
   static UserModel currentUser = UserModel(
     userId: 'usr_001',
-    email: 'olena@example.com',
-    displayName: 'Олена Ковальчук',
+    email: 'anatoliy@example.com',
+    displayName: 'Анатолій Новосельський',
     theme: 'light',
     createdAt: DateTime(2026, 9, 1),
   );

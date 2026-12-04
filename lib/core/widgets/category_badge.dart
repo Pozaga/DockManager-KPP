@@ -25,9 +25,13 @@ class CategoryBadge extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          name,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        Flexible(
+          child: Text(
+            name,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+          ),
         ),
       ],
     );
