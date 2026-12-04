@@ -59,7 +59,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthCheckRequested event,
     Emitter<AuthState> emit,
   ) async {
-    final user = _authRepository.currentUser;
+    var user = _authRepository.currentUser;
+    if (user == null) {
+      try {
+        user = await _authRepository.authStateChanges.first
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
     final savedEmail = _preferencesService.getRememberedEmail();
 
     if (user != null) {

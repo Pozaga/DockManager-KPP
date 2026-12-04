@@ -148,6 +148,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     tempPreviewUrl = storageState.downloadUrl;
                     customUrlController.text = storageState.downloadUrl;
                   });
+                } else if (storageState is StorageError) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(storageState.message),
+                      backgroundColor: AppColors.statusExpired,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
                 }
               },
               child: AlertDialog(
@@ -286,10 +294,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary),
                     onPressed: () {
+                      final trimmedUrl = tempPreviewUrl.trim();
+                      final newPhotoUrl =
+                          trimmedUrl.isEmpty ? null : trimmedUrl;
                       setState(() {
-                        _photoUrl = tempPreviewUrl;
+                        _photoUrl = newPhotoUrl;
+                        _isLoading = true;
                       });
                       Navigator.of(dialogContext).pop();
+                      this.context.read<ProfileBloc>().add(
+                            UpdateProfileDataEvent(
+                              displayName: _nameController.text.trim(),
+                              photoUrl: newPhotoUrl,
+                            ),
+                          );
                     },
                     child: const Text('Застосувати',
                         style: TextStyle(color: Colors.white)),

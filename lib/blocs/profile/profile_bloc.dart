@@ -50,8 +50,9 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
           MockData.currentUser.displayName;
       final email =
           firestoreUser?.email ?? user?.email ?? MockData.currentUser.email;
-      final photoUrl =
-          firestoreUser?.photoUrl ?? user?.photoURL ?? cachedAvatar;
+      final photoUrl = _nonEmpty(firestoreUser?.photoUrl) ??
+          _nonEmpty(user?.photoURL) ??
+          _nonEmpty(cachedAvatar);
 
       await _preferencesService.setCachedUserName(displayName);
       if (photoUrl != null) {
@@ -74,36 +75,43 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     Emitter<ProfileState> emit,
   ) async {
     try {
+      final normalizedPhotoUrl = _nonEmpty(event.photoUrl);
       final user = _authRepository.currentUser;
       if (user != null) {
         await _authRepository.updateProfile(
           displayName: event.displayName,
-          photoURL: event.photoUrl,
+          photoURL: normalizedPhotoUrl,
         );
         if (_userRepository != null) {
           await _userRepository!.updateUserProfile(
             uid: user.uid,
             displayName: event.displayName,
-            photoUrl: event.photoUrl,
+            photoUrl: normalizedPhotoUrl ?? '',
           );
         }
       }
       await _preferencesService.setCachedUserName(event.displayName);
-      await _preferencesService.setCachedUserAvatar(event.photoUrl);
+      await _preferencesService.setCachedUserAvatar(normalizedPhotoUrl);
 
       final currentTheme = _preferencesService.getThemeMode();
       final email = user?.email ?? MockData.currentUser.email;
 
+      emit(const ProfileActionSuccess('Профіль успішно оновлено!'));
       emit(ProfileLoaded(
         displayName: event.displayName,
         email: email,
-        photoUrl: event.photoUrl,
+        photoUrl: normalizedPhotoUrl,
         themeMode: currentTheme,
       ));
-      emit(const ProfileActionSuccess('Профіль успішно оновлено!'));
     } catch (e) {
       emit(ProfileError(AuthRepository.getErrorMessage(e)));
     }
+  }
+
+  String? _nonEmpty(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
   }
 
   Future<void> _onChangePassword(
